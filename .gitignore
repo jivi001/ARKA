@@ -250,3 +250,11 @@ Desktop.ini
 # ------------------------------------------------------------------------------
 *.tar
 *.tar.gz
+.github/
+docs/
+ARKA_PRD_v2.2.md
+ARKA_TRD_v2.2.md
+AGENTS.md
+agent.md
+mvp security acceptance gates.md
+skills.md
