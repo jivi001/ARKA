@@ -6,6 +6,7 @@
 
 pub mod errors;
 pub mod protocol;
+pub mod runtime;
 pub mod server;
 
 pub use errors::KernelServiceError;

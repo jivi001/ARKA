@@ -7,18 +7,18 @@
  * and NEVER claimed to represent real production security state.
  */
 
-import {
+import type {
   Mission,
   ActionProposal,
   Approval,
   EmergencyStopStatus,
   AuditRecord,
   EvidenceRecord,
-} from '../types/core';
-import { DiscoveredAsset } from '../types/attackSurface';
-import { AgentInstance, AgentTask } from '../types/agents';
-import { Finding } from '../types/findings';
-import { PlatformSettings } from '../types/settings';
+} from '../types/core.ts';
+import type { DiscoveredAsset } from '../types/attackSurface.ts';
+import type { AgentInstance, AgentTask } from '../types/agents.ts';
+import type { Finding } from '../types/findings.ts';
+import type { PlatformSettings } from '../types/settings.ts';
 
 export const SAMPLE_MISSIONS: Mission[] = [
   {

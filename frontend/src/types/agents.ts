@@ -3,7 +3,7 @@
  * Strictly mirrors AGENTS.md taxonomy.
  */
 
-import { RiskClass, StandardCapability } from './core';
+import type { RiskClass, StandardCapability } from './core.ts';
 
 export type AgentRoleName =
   | 'Orchestrator Agent'

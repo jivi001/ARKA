@@ -130,12 +130,12 @@ export const AgentFindingsTraceView: React.FC<AgentFindingsTraceViewProps> = ({
                 fontWeight: 700,
                 padding: '2px 8px',
                 borderRadius: 'var(--radius-xs)',
-                backgroundColor: 'var(--status-emerald-dim)',
-                color: 'var(--status-emerald)',
-                border: '1px solid var(--status-emerald-border)',
+                backgroundColor: isBackendConnected ? 'var(--status-emerald-dim)' : 'var(--status-amber-dim)',
+                color: isBackendConnected ? 'var(--status-emerald)' : 'var(--status-amber)',
+                border: `1px solid ${isBackendConnected ? 'var(--status-emerald-border)' : 'var(--status-amber-border)'}`,
               }}
             >
-              LIVE KERNEL ENFORCING
+              {isBackendConnected ? 'LIVE KERNEL ENFORCING' : 'KERNEL UNAVAILABLE'}
             </span>
           </div>
 
@@ -268,7 +268,7 @@ export const AgentFindingsTraceView: React.FC<AgentFindingsTraceViewProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, fontFamily: 'var(--font-mono)' }}>
           <span style={{ color: 'var(--text-muted)' }}>Active Scope:</span>
           <span style={{ fontWeight: 600, color: 'var(--accent-primary)' }}>
-            {currentMission?.scope_ref || 'scope-vpc-east-v2.1'}
+            {currentMission?.scope_ref || 'NO ACTIVE MISSION'}
           </span>
         </div>
       </div>

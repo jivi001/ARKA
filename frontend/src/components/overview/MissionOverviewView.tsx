@@ -36,7 +36,6 @@ export interface MissionOverviewProps {
   findings: Finding[];
   auditRecords: AuditRecord[];
   emergencyStopStatus: EmergencyStopStatus;
-  isDevMode: boolean;
   onNavigate: (tab: NavDestination) => void;
 }
 
@@ -51,7 +50,6 @@ export const MissionOverviewView: React.FC<MissionOverviewProps> = ({
   findings,
   auditRecords,
   emergencyStopStatus,
-  isDevMode,
   onNavigate,
 }) => {
   const pendingApprovals = approvals.filter((a) => a.status === 'PENDING');
@@ -62,16 +60,6 @@ export const MissionOverviewView: React.FC<MissionOverviewProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Dev Mode Notice */}
-      {isDevMode && (
-        <AlertBanner
-          variant="info"
-          title="DEVELOPMENT MODE TELEMETRY NOTICE"
-        >
-          Viewing verified local development test fixtures. Operational metrics and findings represent simulated test envelopes, not production targets. Authoritative security policies remain enforced by the Rust Security Kernel.
-        </AlertBanner>
-      )}
-
       {/* Emergency Stop Banner if active */}
       {emergencyStopStatus.active && (
         <AlertBanner

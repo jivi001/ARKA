@@ -22,13 +22,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleTestHealth = async (providerId: string) => {
     setTestingProvider(providerId);
-    setTimeout(() => {
-      setHealthStatus((prev) => ({
-        ...prev,
-        [providerId]: 'Online (UDS socket responsive, latency: 1.1ms)',
-      }));
-      setTestingProvider(null);
-    }, 400);
+    setHealthStatus((prev) => ({ ...prev, [providerId]: 'NOT AVAILABLE' }));
+    setTestingProvider(null);
   };
 
   return (

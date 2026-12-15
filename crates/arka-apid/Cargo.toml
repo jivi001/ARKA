@@ -1,0 +1,20 @@
+[package]
+name = "arka-apid"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+arka-core-types = { path = "../arka-core-types" }
+arka-crypto = { path = "../arka-crypto" }
+arka-kernel = { path = "../arka-kernel" }
+axum = { version = "0.7", features = ["macros"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+arka-storage-sqlite = { path = "../arka-storage-sqlite" }
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

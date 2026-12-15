@@ -36,6 +36,7 @@ async fn start_gateway_with_credentials(
         max_concurrency: 8,
         enforce_peer_auth: false,
         allowed_uid: None,
+        allow_insecure_test_mode: true,
     };
 
     let server = GatewayServer::new(config, provider).with_credentials(credentials);

@@ -118,6 +118,48 @@ impl StorageTransaction for SqliteTransaction {
         }
     }
 
+    async fn list_missions_by_operator(
+        &mut self,
+        operator_id: &OperatorId,
+    ) -> Result<Vec<Mission>, KernelSecurityError> {
+        let tx = self.tx_mut()?;
+        let rows = sqlx::query(
+            "SELECT id, name, state, scope_ref, created_at_unix, updated_at_unix, created_by FROM missions WHERE created_by = ? ORDER BY created_at_unix DESC",
+        )
+        .bind(operator_id.as_str())
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|e| KernelSecurityError::StorageFailure(e.to_string()))?;
+
+        rows.into_iter()
+            .map(|row| {
+                let state = match row.get::<String, _>(2).as_str() {
+                    "CREATED" => MissionState::Created,
+                    "ACTIVE" => MissionState::Active,
+                    "PAUSED" => MissionState::Paused,
+                    "COMPLETED" => MissionState::Completed,
+                    "TERMINATED" => MissionState::Terminated,
+                    other => {
+                        return Err(KernelSecurityError::StorageFailure(format!(
+                            "Corrupted mission state in storage: {other}"
+                        )))
+                    }
+                };
+                Ok(Mission {
+                    id: MissionId::new(row.get::<String, _>(0))
+                        .map_err(|e| KernelSecurityError::StorageFailure(e.to_string()))?,
+                    name: row.get(1),
+                    state,
+                    scope_ref: row.get(3),
+                    created_at_unix: row.get::<i64, _>(4) as u64,
+                    updated_at_unix: row.get::<i64, _>(5) as u64,
+                    created_by: OperatorId::new(row.get::<String, _>(6))
+                        .map_err(|e| KernelSecurityError::StorageFailure(e.to_string()))?,
+                })
+            })
+            .collect()
+    }
+
     async fn save_mission(&mut self, mission: &Mission) -> Result<(), KernelSecurityError> {
         let tx = self.tx_mut()?;
         let query = r#"

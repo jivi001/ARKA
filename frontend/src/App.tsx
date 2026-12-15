@@ -15,6 +15,7 @@ import { apiClient } from './api/client';
 import { SideNav, NavDestination } from './components/layout/SideNav';
 import { Header } from './components/layout/Header';
 import { AlertBanner } from './components/common/AlertBanner';
+import { EmptyState } from './components/common/EmptyState';
 
 // Views
 import { MissionOverviewView } from './components/overview/MissionOverviewView';
@@ -59,12 +60,11 @@ export const App: React.FC = () => {
   // System State
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
-  const [isDevMode, setIsDevMode] = useState<boolean>(true);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const session = apiClient.getSession();
-  const operatorId = session?.operator_id || 'opr_01J9Y70OPERATOR01';
+  const operatorId = session?.operator_id || '';
 
   // Synchronize Theme Attribute
   useEffect(() => {
@@ -81,9 +81,6 @@ export const App: React.FC = () => {
   // Initial Data Fetch
   const loadInitialData = useCallback(async () => {
     try {
-      setIsDevMode(apiClient.getIsDevelopmentMode());
-      setIsBackendConnected(apiClient.getIsBackendConnected());
-
       const [
         missionsRes,
         proposalsRes,
@@ -129,6 +126,21 @@ export const App: React.FC = () => {
       if (auditRes.data) setAuditRecords(auditRes.data);
       if (settingsRes.data) setSettings(settingsRes.data);
       if (estopRes.data) setEmergencyStopStatus(estopRes.data);
+      const responses = [
+        missionsRes,
+        proposalsRes,
+        approvalsRes,
+        assetsRes,
+        agentsRes,
+        tasksRes,
+        evidenceRes,
+        findingsRes,
+        reportsRes,
+        auditRes,
+        settingsRes,
+        estopRes,
+      ];
+      setIsBackendConnected(responses.some((response) => response.success && response.meta.kernel_version !== 'dev-mode-sample-fixture'));
     } catch (err) {
       console.error('Failed to load initial ARKA platform state:', err);
     } finally {
@@ -147,7 +159,8 @@ export const App: React.FC = () => {
 
   // Emergency Stop Trigger
   const handleTriggerEmergencyStop = async (reason: string) => {
-    const res = await apiClient.triggerEmergencyStop(reason, operatorId);
+    if (!session) return;
+    const res = await apiClient.triggerEmergencyStop(reason);
     if (res.data) {
       setEmergencyStopStatus(res.data);
       setBannerNotice(`EMERGENCY STOP ENGAGED: All active operations halted. Reason: "${reason}"`);
@@ -162,7 +175,8 @@ export const App: React.FC = () => {
 
   // Emergency Stop Clear
   const handleClearEmergencyStop = async (reason: string) => {
-    const res = await apiClient.clearEmergencyStop(reason, operatorId);
+    if (!session) return;
+    const res = await apiClient.clearEmergencyStop(reason);
     if (res.data) {
       setEmergencyStopStatus(res.data);
       setBannerNotice(`Emergency stop disengaged. Operational systems returned to idle.`);
@@ -173,7 +187,8 @@ export const App: React.FC = () => {
 
   // Approve Proposal
   const handleApprove = async (approvalId: string, actionHash: string) => {
-    const res = await apiClient.submitApproval(approvalId, actionHash, operatorId);
+    if (!session) return;
+    const res = await apiClient.submitApproval(approvalId, actionHash);
     if (res.data) {
       setBannerNotice(`Action approval ${approvalId} cryptographically sealed and committed.`);
       setApprovals((prev) => prev.filter((a) => a.approval_id !== approvalId));
@@ -188,6 +203,7 @@ export const App: React.FC = () => {
 
   // Reject Proposal
   const handleReject = async (approvalId: string, reason: string) => {
+    if (!session) return;
     const res = await apiClient.rejectApproval(approvalId, reason);
     if (res.data) {
       setBannerNotice(`Proposal rejection recorded with audit log entry.`);
@@ -214,37 +230,30 @@ export const App: React.FC = () => {
   };
 
   // Mission Created
-  const handleMissionCreated = (newMission: Mission) => {
+  const handleMissionCreated = async (payload: Pick<Mission, 'id' | 'name' | 'scope_ref'>) => {
+    const res = await apiClient.createMission(payload);
+    if (!res.data) {
+      setBannerNotice(res.error?.message || 'Mission creation is unavailable.');
+      return;
+    }
+    const newMission = res.data;
     setMissions((prev) => [newMission, ...prev]);
     setSelectedMissionId(newMission.id);
     setIsCreatingMission(false);
     setCurrentTab('missions');
-    setBannerNotice(`New mission "${newMission.name}" authorized and sealed.`);
+    setBannerNotice(`Mission "${newMission.name}" created by the backend.`);
   };
 
   // Audit Chain Verification
   const handleVerifyChain = async () => {
     const res = await apiClient.verifyAuditChain();
-    if (res.data) {
-      return res.data;
+    if (!res.data) {
+      throw new Error(res.error?.message || 'Audit verification is unavailable.');
     }
-    return { system_chain_valid: true, mission_chain_valid: true, verified_blocks: auditRecords.length };
+    return res.data;
   };
 
-  // Selected Mission Object
-  const currentMission: Mission =
-    missions.find((m) => m.id === selectedMissionId) ||
-    missions[0] || {
-      id: 'msn_default',
-      name: 'Default Assessment Context',
-      state: 'CREATED',
-      scope_ref: 'scp_default',
-      created_at_unix: Math.floor(Date.now() / 1000),
-      updated_at_unix: Math.floor(Date.now() / 1000),
-      created_by: operatorId,
-      mode: 'AUTHORIZED_PROFESSIONAL',
-      description: 'System initialization context',
-    };
+  const currentMission = missions.find((m) => m.id === selectedMissionId) || null;
 
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'PENDING').length;
 
@@ -328,6 +337,7 @@ export const App: React.FC = () => {
           onCloseMobile={() => setMobileNavOpen(false)}
           onTriggerEmergencyStop={handleTriggerEmergencyStop}
           emergencyStopActive={emergencyStopStatus.active}
+          isBackendConnected={isBackendConnected}
         />
 
         {/* Content Area */}
@@ -365,20 +375,8 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Development Mode Notice */}
-          {isDevMode && (
-            <div style={{ marginBottom: 14 }}>
-              <AlertBanner
-                variant="warning"
-                title="DEVELOPMENT INTEGRATION MODE"
-              >
-                Connected to local development fixtures mirroring TRD v2.2 wire contracts. Production actions require an active arka-apid daemon with mutually authenticated TLS.
-              </AlertBanner>
-            </div>
-          )}
-
           {/* Active View Dispatch */}
-          {currentTab === 'overview' && (
+          {currentTab === 'overview' && (currentMission ? (
             <MissionOverviewView
               currentMission={currentMission}
               allMissions={missions}
@@ -390,13 +388,18 @@ export const App: React.FC = () => {
               findings={findings}
               auditRecords={auditRecords}
               emergencyStopStatus={emergencyStopStatus}
-              isDevMode={isDevMode}
               onNavigate={(tab) => setCurrentTab(tab)}
             />
-          )}
+          ) : (
+            <EmptyState
+              title={session ? 'No mission selected' : 'Authentication required'}
+              description={session ? 'Create or select a mission returned by the backend.' : 'Sign in with an operator session to access mission state.'}
+              action={session ? { label: 'Open missions', onClick: () => setCurrentTab('missions') } : undefined}
+            />
+          ))}
 
           {currentTab === 'missions' &&
-            (isCreatingMission ? (
+            (isCreatingMission && session ? (
               <MissionCreationView
                 operatorId={operatorId}
                 onMissionCreated={handleMissionCreated}
@@ -409,7 +412,7 @@ export const App: React.FC = () => {
                 emergencyStopStatus={emergencyStopStatus}
                 onSelectMission={(id) => setSelectedMissionId(id)}
                 onTransitionMission={handleTransitionMission}
-                onOpenCreateMission={() => setIsCreatingMission(true)}
+                onOpenCreateMission={() => session && setIsCreatingMission(true)}
               />
             ))}
 
@@ -460,7 +463,7 @@ export const App: React.FC = () => {
 
           {currentTab === 'findings_trace' && (
             <AgentFindingsTraceView
-              currentMission={currentMission}
+              currentMission={currentMission || undefined}
               allMissions={missions}
               onSelectMission={(id) => setSelectedMissionId(id)}
               onNavigate={(tab) => setCurrentTab(tab)}
@@ -474,30 +477,19 @@ export const App: React.FC = () => {
             <AuditView records={auditRecords} onVerifyChain={handleVerifyChain} />
           )}
 
-          {currentTab === 'settings' && (
+          {currentTab === 'settings' && (settings ? (
             <SettingsView
-              settings={
-                settings || {
-                  theme: 'dark',
-                  density: 'comfortable',
-                  reduced_motion: false,
-                  providers: [],
-                  workers: [],
-                  default_mission_budget_usd: 50,
-                  default_tool_timeout_seconds: 120,
-                  hardware_token_enforcement: true,
-                  data_handling: {
-                    dlp_masking_active: true,
-                    evidence_retention_days: 90,
-                    audit_chain_dual_signing: true,
-                  },
-                }
-              }
+              settings={settings}
               theme={theme}
               onToggleTheme={handleToggleTheme}
               onUpdateSettings={(newSettings) => setSettings(newSettings)}
             />
-          )}
+          ) : (
+            <EmptyState
+              title="Settings unavailable"
+              description="The backend did not return authoritative platform settings."
+            />
+          ))}
         </main>
       </div>
 
@@ -527,7 +519,7 @@ export const App: React.FC = () => {
           <span>RFC 8785 CANONICAL ACTION HASHING</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span>ED25519 DUAL-CHAIN AUDIT VERIFIED</span>
+          <span>{isBackendConnected ? 'ED25519 DUAL-CHAIN AUDIT STATUS' : 'AUDIT STATUS UNVERIFIED'}</span>
           <span>•</span>
           <span>SEMI-AUTONOMOUS AIR-GAPPED SOC</span>
         </div>

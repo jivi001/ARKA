@@ -269,41 +269,24 @@ test('Active Mission Card — Permission-Restricted Context Switching', () => {
   assert.strictEqual(singleMissionState.switchPermitted, false, 'Switch context must be disabled when not permitted');
 });
 
-test('API Safety — Prevention of Mock-Success for Sensitive Mutations', () => {
-  // Invariant: In development mode when backend is unreachable, sensitive mutations (POST/PUT/DELETE)
-  // MUST fail closed and not return simulated success unless allowMockMutations is explicitly enabled.
-  function evaluateMockFallbackPolicy(
-    isDevelopment: boolean,
-    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-    allowMockMutations: boolean
+test('API Safety — Fixtures require explicit read-only demo mode', () => {
+  function evaluateFallbackPolicy(
+    demoMode: boolean,
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   ): { success: boolean; errorCode?: string } {
-    if (isDevelopment && method !== 'GET' && !allowMockMutations) {
-      return {
-        success: false,
-        errorCode: 'UNAVAILABLE_DEPENDENCY',
-      };
-    }
-    return { success: true };
+    if (demoMode && method === 'GET') return { success: true };
+    return { success: false, errorCode: demoMode ? 'UNAVAILABLE_DEPENDENCY' : 'AUTHENTICATION_REQUIRED' };
   }
 
-  // Read-only GET requests safely fall back to development fixtures
-  const getResult = evaluateMockFallbackPolicy(true, 'GET', false);
-  assert.strictEqual(getResult.success, true, 'GET requests may use development fallback fixtures');
-
-  // Sensitive state mutations (POST, PUT, DELETE) MUST fail closed by default
-  const postResult = evaluateMockFallbackPolicy(true, 'POST', false);
-  assert.strictEqual(postResult.success, false, 'POST mutations must fail closed when offline');
-  assert.strictEqual(postResult.errorCode, 'UNAVAILABLE_DEPENDENCY');
-
-  const putResult = evaluateMockFallbackPolicy(true, 'PUT', false);
-  assert.strictEqual(putResult.success, false, 'PUT mutations must fail closed when offline');
-  assert.strictEqual(putResult.errorCode, 'UNAVAILABLE_DEPENDENCY');
-
-  const deleteResult = evaluateMockFallbackPolicy(true, 'DELETE', false);
-  assert.strictEqual(deleteResult.success, false, 'DELETE mutations must fail closed when offline');
-  assert.strictEqual(deleteResult.errorCode, 'UNAVAILABLE_DEPENDENCY');
-
-  // Explicit opt-in override for controlled mock mutation environments
-  const optInResult = evaluateMockFallbackPolicy(true, 'POST', true);
-  assert.strictEqual(optInResult.success, true, 'Opt-in mock mutation flag permits testing overrides');
+  assert.deepStrictEqual(evaluateFallbackPolicy(false, 'GET'), {
+    success: false,
+    errorCode: 'AUTHENTICATION_REQUIRED',
+  });
+  assert.deepStrictEqual(evaluateFallbackPolicy(true, 'GET'), { success: true });
+  for (const method of ['POST', 'PUT', 'DELETE'] as const) {
+    assert.deepStrictEqual(evaluateFallbackPolicy(true, method), {
+      success: false,
+      errorCode: 'UNAVAILABLE_DEPENDENCY',
+    });
+  }
 });

@@ -10,19 +10,19 @@
  * - Graceful fallback to development fixtures when offline, explicitly flagged.
  */
 
-import { ApiResponse, ApiErrorEnvelope, UserSession } from '../types/api';
-import {
+import type { ApiResponse, ApiErrorEnvelope, UserSession } from '../types/api.ts';
+import type {
   Mission,
   ActionProposal,
   Approval,
   EmergencyStopStatus,
   AuditRecord,
   EvidenceRecord,
-} from '../types/core';
-import { DiscoveredAsset } from '../types/attackSurface';
-import { AgentInstance, AgentTask } from '../types/agents';
-import { Finding, AssessmentReport, FindingTraceItem } from '../types/findings';
-import { PlatformSettings } from '../types/settings';
+} from '../types/core.ts';
+import type { DiscoveredAsset } from '../types/attackSurface.ts';
+import type { AgentInstance, AgentTask } from '../types/agents.ts';
+import type { Finding, AssessmentReport, FindingTraceItem } from '../types/findings.ts';
+import type { PlatformSettings } from '../types/settings.ts';
 import {
   SAMPLE_MISSIONS,
   SAMPLE_PROPOSALS,
@@ -35,35 +35,22 @@ import {
   SAMPLE_AUDIT_RECORDS,
   SAMPLE_SETTINGS,
   SAMPLE_EMERGENCY_STOP,
-} from './mockData';
-import { SAMPLE_FINDING_TRACE_ITEMS } from './traceData';
+} from './mockData.ts';
+import { SAMPLE_FINDING_TRACE_ITEMS } from './traceData.ts';
+
+export interface ArkaApiClientOptions {
+  demoMode?: boolean;
+}
 
 export class ArkaApiClient {
   private baseUrl: string;
   private session: UserSession | null = null;
-  private isDevelopmentMode: boolean = true;
+  private isDevelopmentMode: boolean;
   private isBackendConnected: boolean = false;
 
-  private allowMockMutations: boolean = false;
-
-  constructor(baseUrl: string = '/api/v1') {
+  constructor(baseUrl: string = '/api/v1', options: ArkaApiClientOptions = {}) {
     this.baseUrl = baseUrl;
-    // Default local operator session for development/testing
-    this.session = {
-      operator_id: 'opr_01J9Y6Z8A7B6C5D4E3F2G1H0J',
-      role: 'LEAD_OPERATOR',
-      token: 'sec_tok_01J9Y78A1B2C3D4E5F6G7H8J9K',
-      hardware_token_bound: true,
-      token_expires_at_unix: Math.floor(Date.now() / 1000) + 28800,
-    };
-  }
-
-  public setAllowMockMutations(allow: boolean): void {
-    this.allowMockMutations = allow;
-  }
-
-  public getAllowMockMutations(): boolean {
-    return this.allowMockMutations;
+    this.isDevelopmentMode = options.demoMode === true;
   }
 
   public setSession(session: UserSession | null): void {
@@ -108,7 +95,32 @@ export class ArkaApiClient {
     const timestampUnix = Math.floor(Date.now() / 1000);
 
     // 1. Session & Token Expiry Check
-    if (this.session && timestampUnix > this.session.token_expires_at_unix) {
+    if (!this.session) {
+      this.isBackendConnected = false;
+      if (this.isDevelopmentMode && method === 'GET' && fallbackData !== undefined) {
+        return {
+          success: true,
+          data: fallbackData,
+          meta: {
+            request_id: requestId,
+            timestamp_unix: timestampUnix,
+            kernel_version: 'dev-mode-sample-fixture',
+            source: 'fixture',
+          },
+        };
+      }
+      return {
+        success: false,
+        error: {
+          code: 'AUTHENTICATION_REQUIRED',
+          message: 'An authenticated operator session is required.',
+          retryable: false,
+        },
+        meta: { request_id: requestId, timestamp_unix: timestampUnix },
+      };
+    }
+    if (timestampUnix > this.session.token_expires_at_unix) {
+      this.isBackendConnected = false;
       return {
         success: false,
         error: {
@@ -138,6 +150,7 @@ export class ArkaApiClient {
       });
 
       if (!res.ok) {
+        this.isBackendConnected = false;
         let errorEnvelope: ApiErrorEnvelope;
         try {
           const errJson = await res.json();
@@ -165,7 +178,7 @@ export class ArkaApiClient {
       return {
         success: true,
         data,
-        meta: { request_id: requestId, timestamp_unix: timestampUnix },
+        meta: { request_id: requestId, timestamp_unix: timestampUnix, source: 'backend' },
       };
     } catch (err: unknown) {
       this.isBackendConnected = false;
@@ -174,22 +187,18 @@ export class ArkaApiClient {
         throw err;
       }
 
-      // In development mode, return sample fixtures ONLY for read-only queries (GET)
-      // or if mock mutations are explicitly authorized for testing.
-      // Sensitive state mutations (POST, PUT, DELETE) MUST NOT simulate success when backend is offline!
-      const isMutation = method !== 'GET';
-      if (this.isDevelopmentMode && fallbackData !== undefined) {
-        if (!isMutation || this.allowMockMutations) {
-          return {
-            success: true,
-            data: fallbackData,
-            meta: {
-              request_id: requestId,
-              timestamp_unix: timestampUnix,
-              kernel_version: 'dev-mode-sample-fixture',
-            },
-          };
-        }
+      // Demo fixtures are opt-in and read-only. Operational clients fail closed.
+      if (this.isDevelopmentMode && method === 'GET' && fallbackData !== undefined) {
+        return {
+          success: true,
+          data: fallbackData,
+          meta: {
+            request_id: requestId,
+            timestamp_unix: timestampUnix,
+            kernel_version: 'dev-mode-sample-fixture',
+            source: 'fixture',
+          },
+        };
       }
 
       return {
@@ -218,17 +227,10 @@ export class ArkaApiClient {
   }
 
   public async createMission(
-    payload: Omit<Mission, 'id' | 'state' | 'created_at_unix' | 'updated_at_unix'>,
+    payload: Pick<Mission, 'id' | 'name' | 'scope_ref'>,
     signal?: AbortSignal
   ): Promise<ApiResponse<Mission>> {
-    const newMission: Mission = {
-      ...payload,
-      id: `mis_${Date.now().toString(36)}`,
-      state: 'CREATED',
-      created_at_unix: Math.floor(Date.now() / 1000),
-      updated_at_unix: Math.floor(Date.now() / 1000),
-    };
-    return this.request<Mission>('/missions', 'POST', payload, newMission, signal);
+    return this.request<Mission>('/missions', 'POST', payload, undefined, signal);
   }
 
   public async transitionMission(
@@ -236,10 +238,13 @@ export class ArkaApiClient {
     targetState: Mission['state'],
     signal?: AbortSignal
   ): Promise<ApiResponse<{ id: string; state: Mission['state'] }>> {
-    return this.request('/missions/transition', 'POST', { mission_id: missionId, target_state: targetState }, {
-      id: missionId,
-      state: targetState,
-    }, signal);
+    return this.request<{ id: string; state: Mission['state'] }>(
+      `/missions/${missionId}/transition`,
+      'POST',
+      { target_state: targetState },
+      undefined,
+      signal
+    );
   }
 
   /* --------------------------------------------------------------------------
@@ -260,16 +265,13 @@ export class ArkaApiClient {
   public async submitApproval(
     approvalId: string,
     boundActionHash: string,
-    operatorId: string,
     signal?: AbortSignal
   ): Promise<ApiResponse<{ approval_id: string; status: 'APPROVED' | 'CONSUMED' }>> {
-    // Front-end verification: approver cannot self-approve if operator == requesting agent
-    // Backend authoritative kernel performs the cryptographic binding check
-    return this.request(
+    return this.request<{ approval_id: string; status: 'APPROVED' | 'CONSUMED' }>(
       '/approvals/submit',
       'POST',
-      { approval_id: approvalId, bound_action_hash: boundActionHash, approver: operatorId },
-      { approval_id: approvalId, status: 'CONSUMED' },
+      { approval_id: approvalId, bound_action_hash: boundActionHash },
+      undefined,
       signal
     );
   }
@@ -279,7 +281,7 @@ export class ArkaApiClient {
     reason: string,
     signal?: AbortSignal
   ): Promise<ApiResponse<{ approval_id: string; status: 'REVOKED' }>> {
-    return this.request(
+    return this.request<{ approval_id: string; status: 'REVOKED' }>(
       '/approvals/reject',
       'POST',
       { approval_id: approvalId, reason },
@@ -377,36 +379,16 @@ export class ArkaApiClient {
 
   public async triggerEmergencyStop(
     reason: string,
-    operatorId: string,
     signal?: AbortSignal
   ): Promise<ApiResponse<EmergencyStopStatus>> {
-    const updated: EmergencyStopStatus = {
-      active: true,
-      triggered_at_unix: Math.floor(Date.now() / 1000),
-      triggered_by: operatorId,
-      reason,
-      cleared_at_unix: undefined,
-      cleared_by: undefined,
-      clear_reason: undefined,
-    };
-    return this.request<EmergencyStopStatus>('/emergency-stop/trigger', 'POST', { reason, operatorId }, updated, signal);
+    return this.request<EmergencyStopStatus>('/emergency-stop', 'POST', { reason }, undefined, signal);
   }
 
   public async clearEmergencyStop(
     clearReason: string,
-    operatorId: string,
     signal?: AbortSignal
   ): Promise<ApiResponse<EmergencyStopStatus>> {
-    const updated: EmergencyStopStatus = {
-      active: false,
-      triggered_at_unix: undefined,
-      triggered_by: undefined,
-      reason: undefined,
-      cleared_at_unix: Math.floor(Date.now() / 1000),
-      cleared_by: operatorId,
-      clear_reason: clearReason,
-    };
-    return this.request<EmergencyStopStatus>('/emergency-stop/clear', 'POST', { clearReason, operatorId }, updated, signal);
+    return this.request<EmergencyStopStatus>('/emergency-stop/clear', 'POST', { reason: clearReason }, undefined, signal);
   }
 
   /* --------------------------------------------------------------------------
@@ -420,11 +402,11 @@ export class ArkaApiClient {
   public async verifyAuditChain(
     signal?: AbortSignal
   ): Promise<ApiResponse<{ system_chain_valid: boolean; mission_chain_valid: boolean; verified_blocks: number }>> {
-    return this.request(
+    return this.request<{ system_chain_valid: boolean; mission_chain_valid: boolean; verified_blocks: number }>(
       '/audit/verify',
       'POST',
       undefined,
-      { system_chain_valid: true, mission_chain_valid: true, verified_blocks: 1402 },
+      undefined,
       signal
     );
   }

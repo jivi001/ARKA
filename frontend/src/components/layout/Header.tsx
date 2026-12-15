@@ -9,7 +9,7 @@ export interface HeaderProps {
   selectedMissionId: string;
   onSelectMission: (id: string) => void;
   emergencyStopStatus: EmergencyStopStatus;
-  operatorId: string;
+  operatorId: string | null;
   isBackendConnected: boolean;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -135,11 +135,13 @@ export const Header: React.FC<HeaderProps> = ({
           title={
             isBackendConnected
               ? 'Authoritative Kernel Backend: CONNECTED & ENFORCING'
-              : 'Local Dev Mode: Using verified sample data fixtures'
+              : operatorId
+              ? 'Backend unavailable'
+              : 'Authentication required'
           }
         >
           {isBackendConnected ? <Wifi size={11} /> : <WifiOff size={11} />}
-          <span>{isBackendConnected ? 'KERNEL ONLINE' : 'DEV SAMPLE MODE'}</span>
+          <span>{isBackendConnected ? 'KERNEL ONLINE' : operatorId ? 'BACKEND UNAVAILABLE' : 'AUTH REQUIRED'}</span>
         </div>
       </div>
 
@@ -232,32 +234,38 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Persistent Emergency Stop Control */}
-        <EmergencyStopControl
-          status={emergencyStopStatus}
-          operatorId={operatorId}
-          onTrigger={onTriggerEmergencyStop}
-          onClear={onClearEmergencyStop}
-        />
+        {operatorId && (
+          <EmergencyStopControl
+            status={emergencyStopStatus}
+            operatorId={operatorId}
+            onTrigger={onTriggerEmergencyStop}
+            onClear={onClearEmergencyStop}
+          />
+        )}
 
         {/* Operator Hardware Token Badge */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            padding: '3px 8px',
-            backgroundColor: 'var(--bg-surface-low)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 11,
-            fontFamily: 'var(--font-mono)',
-            color: 'var(--text-secondary)',
-          }}
-          title="FIDO2 Hardware Key Authenticated Session"
-        >
-          <KeyRound size={12} style={{ color: 'var(--accent-primary)' }} />
-          <span>{maskToken(operatorId)}</span>
-        </div>
+        {operatorId ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '3px 8px',
+              backgroundColor: 'var(--bg-surface-low)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 'var(--radius-sm)',
+              fontSize: 11,
+              fontFamily: 'var(--font-mono)',
+              color: 'var(--text-secondary)',
+            }}
+            title="Authenticated operator session"
+          >
+            <KeyRound size={12} style={{ color: 'var(--accent-primary)' }} />
+            <span>{maskToken(operatorId)}</span>
+          </div>
+        ) : (
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>NO OPERATOR SESSION</span>
+        )}
 
         {/* Theme Toggle */}
         <button

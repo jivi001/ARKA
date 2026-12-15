@@ -20,6 +20,12 @@ pub trait StorageTransaction: Send {
     async fn get_mission(&mut self, id: &MissionId)
         -> Result<Option<Mission>, KernelSecurityError>;
 
+    /// Retrieves missions owned by an operator within the current transaction context.
+    async fn list_missions_by_operator(
+        &mut self,
+        operator_id: &OperatorId,
+    ) -> Result<Vec<Mission>, KernelSecurityError>;
+
     /// Persists or updates a mission record within the current transaction context.
     async fn save_mission(&mut self, mission: &Mission) -> Result<(), KernelSecurityError>;
 

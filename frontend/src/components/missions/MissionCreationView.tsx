@@ -6,7 +6,7 @@ import { Check, AlertTriangle, Shield, CheckCircle2, ArrowRight, ArrowLeft } fro
 
 export interface MissionCreationViewProps {
   operatorId: string;
-  onMissionCreated: (newMission: Mission) => void;
+  onMissionCreated: (payload: Pick<Mission, 'id' | 'name' | 'scope_ref'>) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -141,19 +141,11 @@ export const MissionCreationView: React.FC<MissionCreationViewProps> = ({
       return;
     }
 
-    const created: Mission = {
+    void onMissionCreated({
       id: `mis_${Date.now().toString(36)}`,
       name: missionName.trim(),
-      state: 'CREATED',
       scope_ref: `scope_${Date.now().toString(36)}`,
-      created_at_unix: Math.floor(Date.now() / 1000),
-      updated_at_unix: Math.floor(Date.now() / 1000),
-      created_by: operatorId,
-      mode,
-      description: description.trim(),
-    };
-
-    onMissionCreated(created);
+    });
   };
 
   return (

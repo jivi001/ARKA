@@ -40,6 +40,7 @@ export interface SideNavProps {
   onCloseMobile?: () => void;
   onTriggerEmergencyStop?: (reason: string) => Promise<void>;
   emergencyStopActive?: boolean;
+  isBackendConnected?: boolean;
 }
 
 export const SideNav: React.FC<SideNavProps> = ({
@@ -50,6 +51,7 @@ export const SideNav: React.FC<SideNavProps> = ({
   onCloseMobile,
   onTriggerEmergencyStop,
   emergencyStopActive = false,
+  isBackendConnected = false,
 }) => {
   const [showHaltModal, setShowHaltModal] = useState<boolean>(false);
   const [haltReason, setHaltReason] = useState<string>('Operator manual halt initiated from navigation sidebar');
@@ -241,12 +243,12 @@ export const SideNav: React.FC<SideNavProps> = ({
                   backgroundColor: 'currentColor',
                 }}
               />
-              <span>{emergencyStopActive ? 'HALTED · LOCKDOWN' : 'ACTIVE · ENFORCING'}</span>
+              <span>{emergencyStopActive ? 'HALTED · LOCKDOWN' : isBackendConnected ? 'ACTIVE · ENFORCING' : 'UNAVAILABLE · FAIL-CLOSED'}</span>
             </div>
           </div>
 
           {/* Emergency Stop Action Button */}
-          {onTriggerEmergencyStop && !emergencyStopActive && (
+          {onTriggerEmergencyStop && isBackendConnected && !emergencyStopActive && (
             <button
               onClick={() => setShowHaltModal(true)}
               style={{

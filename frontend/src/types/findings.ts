@@ -3,8 +3,8 @@
  * Distinguishes observed facts from inferred conclusions.
  */
 
-import type { FindingSeverity, FindingConfidence } from './findingsTrace';
-export * from './findingsTrace';
+import type { FindingSeverity, FindingConfidence } from './findingsTrace.ts';
+export * from './findingsTrace.ts';
 
 export type { FindingSeverity, FindingConfidence };
 

@@ -11,6 +11,8 @@ arka-crypto = { path = "../arka-crypto" }
 arka-kernel = { path = "../arka-kernel" }
 arka-storage-sqlite = { path = "../arka-storage-sqlite" }
 arka-execution-broker = { path = "../arka-execution-broker" }
+arka-apid = { path = "../arka-apid" }
+axum = { version = "0.7" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

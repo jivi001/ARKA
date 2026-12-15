@@ -32,6 +32,12 @@ impl MissionService {
         scope_ref: impl Into<String>,
         requester: &AuthenticatedContext,
     ) -> Result<Mission, KernelSecurityError> {
+        if requester.mission_id != id {
+            return Err(KernelSecurityError::CrossMissionAccessDenied {
+                requester_mission: requester.mission_id.clone(),
+                target_mission: id,
+            });
+        }
         let op_id = match &requester.subject {
             arka_core_types::subject::Subject::Operator(op) => op.clone(),
             _ => {
@@ -57,6 +63,28 @@ impl MissionService {
         tx.commit().await?;
 
         Ok(mission)
+    }
+
+    /// Lists missions owned by the authenticated operator.
+    pub async fn list_missions(
+        &self,
+        requester: &AuthenticatedContext,
+    ) -> Result<Vec<Mission>, KernelSecurityError> {
+        let operator = match &requester.subject {
+            arka_core_types::subject::Subject::Operator(operator) => operator,
+            _ => {
+                return Err(KernelSecurityError::AuthenticationFailed(
+                    "Only human operators can list missions".to_string(),
+                ))
+            }
+        };
+        let mut tx = self.storage.begin_transaction().await?;
+        let missions = tx.list_missions_by_operator(operator).await?;
+        tx.rollback().await?;
+        Ok(missions
+            .into_iter()
+            .filter(|mission| mission.id == requester.mission_id)
+            .collect())
     }
 
     /// Retrieves a mission, enforcing strict mission isolation boundaries.

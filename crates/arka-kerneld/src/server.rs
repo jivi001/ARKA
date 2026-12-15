@@ -14,7 +14,7 @@ use crate::errors::KernelServiceError;
 use crate::protocol::{
     KernelExecutionResult, KernelRequest, KernelResponse, DEFAULT_MAX_FRAME_SIZE,
 };
-use arka_core_types::clock::MockClock;
+use arka_core_types::clock::Clock;
 use arka_core_types::errors::ExternalSecurityError;
 use arka_core_types::id::{AgentId, TokenId};
 use arka_core_types::scope::ScopeDefinition;
@@ -43,6 +43,8 @@ pub struct KernelServerConfig {
     pub enforce_peer_auth: bool,
     pub allowed_uid: Option<u32>,
     pub enforce_token_auth: bool,
+    pub allow_insecure_test_mode: bool,
+    pub allow_simulated_execution: bool,
 }
 
 impl Default for KernelServerConfig {
@@ -51,33 +53,35 @@ impl Default for KernelServerConfig {
             socket_path: PathBuf::from("/run/arka/kernel.sock"),
             max_frame_size: DEFAULT_MAX_FRAME_SIZE,
             max_concurrency: 16,
-            enforce_peer_auth: false, // Default false for unprivileged tests; true in production
+            enforce_peer_auth: true,
             allowed_uid: None,
             enforce_token_auth: true,
+            allow_insecure_test_mode: false,
+            allow_simulated_execution: false,
         }
     }
 }
 
-pub struct KernelServer {
+pub struct KernelServer<C: Clock + 'static> {
     config: KernelServerConfig,
     normalizer: Arc<ActionNormalizer>,
     auth_engine: Arc<AuthorizationEngine>,
     auth_service: Arc<AuthenticationService>,
     storage: Arc<SqliteStorage>,
-    clock: Arc<MockClock>,
-    broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, MockClock>>,
+    clock: Arc<C>,
+    broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, C>>,
     scopes: Arc<RwLock<HashMap<String, ScopeDefinition>>>,
     concurrency_limiter: Arc<Semaphore>,
 }
 
-impl KernelServer {
+impl<C: Clock + 'static> KernelServer<C> {
     pub fn new(
         config: KernelServerConfig,
         normalizer: Arc<ActionNormalizer>,
         auth_engine: Arc<AuthorizationEngine>,
         auth_service: Arc<AuthenticationService>,
         storage: Arc<SqliteStorage>,
-        clock: Arc<MockClock>,
+        clock: Arc<C>,
     ) -> Self {
         let broker_storage = Arc::new(InMemoryBrokerStorage::new());
         let dispatcher = Arc::new(NoOpWorker::new());
@@ -120,8 +124,27 @@ impl KernelServer {
     }
 
     /// Access the underlying clock instance.
-    pub fn clock(&self) -> Arc<MockClock> {
+    pub fn clock(&self) -> Arc<C> {
         self.clock.clone()
+    }
+
+    /// Builds the authenticated presentation API over this daemon's trusted services.
+    pub async fn api_router(&self) -> Result<axum::Router, KernelServiceError> {
+        let missions = Arc::new(arka_kernel::MissionService::new(
+            self.storage.clone(),
+            self.clock.clone(),
+        ));
+        let emergency_stop = Arc::new(
+            arka_kernel::EmergencyStopService::new(self.storage.clone())
+                .await
+                .map_err(|error| KernelServiceError::Internal(error.to_string()))?,
+        );
+        Ok(arka_apid::build_router(arka_apid::ApiState::new(
+            self.auth_service.clone(),
+            missions,
+            emergency_stop,
+            self.clock.clone(),
+        )))
     }
 
     /// Runs the kernel daemon listening on the configured Unix Domain Socket.
@@ -129,16 +152,13 @@ impl KernelServer {
         &self,
         mut shutdown_rx: broadcast::Receiver<()>,
     ) -> Result<(), KernelServiceError> {
-        // Clean up stale socket file if it exists
-        if self.config.socket_path.exists() {
-            let _ = std::fs::remove_file(&self.config.socket_path);
-        }
-
-        if let Some(parent) = self.config.socket_path.parent() {
-            if !parent.exists() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-        }
+        crate::runtime::validate_socket_path(&self.config.socket_path)
+            .map_err(KernelServiceError::IoError)?;
+        crate::runtime::validate_socket_parent(
+            &self.config.socket_path,
+            self.config.allow_insecure_test_mode,
+        )
+        .map_err(KernelServiceError::IoError)?;
 
         let listener = UnixListener::bind(&self.config.socket_path).map_err(|e| {
             KernelServiceError::IoError(format!(
@@ -210,11 +230,8 @@ impl KernelServer {
             }
         }
 
-        // Clean up socket file
-        if self.config.socket_path.exists() {
-            let _ = std::fs::remove_file(&self.config.socket_path);
-        }
-
+        // The listener owns the socket until shutdown. Do not unlink a path that may have been replaced.
+        drop(listener);
         Ok(())
     }
 
@@ -223,7 +240,7 @@ impl KernelServer {
         normalizer: Arc<ActionNormalizer>,
         auth_engine: Arc<AuthorizationEngine>,
         auth_service: Arc<AuthenticationService>,
-        broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, MockClock>>,
+        broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, C>>,
         scopes: Arc<RwLock<HashMap<String, ScopeDefinition>>>,
         config: &KernelServerConfig,
     ) -> Result<(), KernelServiceError> {
@@ -328,7 +345,7 @@ impl KernelServer {
         normalizer: Arc<ActionNormalizer>,
         auth_engine: Arc<AuthorizationEngine>,
         auth_service: Arc<AuthenticationService>,
-        broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, MockClock>>,
+        broker: Arc<ExecutionBroker<SqliteStorage, InMemoryBrokerStorage, NoOpWorker, C>>,
         scopes: Arc<RwLock<HashMap<String, ScopeDefinition>>>,
         config: &KernelServerConfig,
     ) -> KernelResponse {
@@ -420,7 +437,15 @@ impl KernelServer {
         match decision {
             AuthorizationDecision::Allow { action } => {
                 let exec_result = if req.operation == "AUTHORIZE_AND_EXECUTE" {
-                    // Barrier 7: Encapsulated Internal Broker Dispatch
+                    if !config.allow_simulated_execution {
+                        return KernelResponse::deny(
+                            request_id,
+                            "ERR_EXECUTION_DISABLED",
+                            "Target execution is disabled until a production worker is configured.",
+                            false,
+                        );
+                    }
+                    // Barrier 7: Explicit test-only simulated broker dispatch
                     match broker.execute_action(&action, None).await {
                         Ok(envelope) => Some(KernelExecutionResult {
                             state: format!("{:?}", envelope.state).to_uppercase(),

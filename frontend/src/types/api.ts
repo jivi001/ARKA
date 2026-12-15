@@ -11,6 +11,7 @@ export interface ApiResponse<T> {
     request_id: string;
     timestamp_unix: number;
     kernel_version?: string;
+    source?: 'backend' | 'fixture';
   };
 }
 
@@ -18,6 +19,11 @@ export interface ApiErrorEnvelope {
   code:
     | 'AUTHENTICATION_REQUIRED'
     | 'PERMISSION_DENIED'
+    | 'AUTHORIZATION_DENIED'
+    | 'UNAVAILABLE'
+    | 'INVALID_REQUEST'
+    | 'RATE_LIMITED'
+    | 'INTERNAL_SECURITY_ERROR'
     | 'EMERGENCY_STOP_ACTIVE'
     | 'SCOPE_VIOLATION'
     | 'REPLAY_DETECTED'

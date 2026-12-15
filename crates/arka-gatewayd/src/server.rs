@@ -23,6 +23,7 @@ pub struct GatewayServerConfig {
     pub max_concurrency: usize,
     pub enforce_peer_auth: bool,
     pub allowed_uid: Option<u32>,
+    pub allow_insecure_test_mode: bool,
 }
 
 impl Default for GatewayServerConfig {
@@ -31,8 +32,9 @@ impl Default for GatewayServerConfig {
             socket_path: PathBuf::from("/run/arka/gateway.sock"),
             max_frame_size: DEFAULT_MAX_FRAME_SIZE,
             max_concurrency: 16,
-            enforce_peer_auth: false, // Default false for unprivileged tests; enabled in prod
+            enforce_peer_auth: true,
             allowed_uid: None,
+            allow_insecure_test_mode: false,
         }
     }
 }
@@ -74,15 +76,8 @@ impl GatewayServer {
     /// Runs the gateway server loop until a shutdown signal is received.
     pub async fn run(&self, mut shutdown_rx: broadcast::Receiver<()>) -> Result<(), GatewayError> {
         let path = &self.config.socket_path;
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
-        }
-
-        if let Some(parent) = path.parent() {
-            if !parent.exists() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-        }
+        crate::runtime::validate_socket_path(path)?;
+        crate::runtime::validate_socket_parent(path, self.config.allow_insecure_test_mode)?;
 
         let listener = UnixListener::bind(path).map_err(|e| {
             GatewayError::IoError(format!("Failed to bind UDS at {}: {}", path.display(), e))
@@ -138,10 +133,8 @@ impl GatewayServer {
             }
         }
 
-        if path.exists() {
-            let _ = std::fs::remove_file(path);
-        }
-
+        // Do not unlink by path after shutdown; the path may have been replaced by another process.
+        drop(listener);
         Ok(())
     }
 

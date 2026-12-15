@@ -431,6 +431,7 @@ async fn test_gateway_server_end_to_end_with_router() {
         max_concurrency: 16,
         enforce_peer_auth: false,
         allowed_uid: None,
+        allow_insecure_test_mode: true,
     };
 
     let (shutdown_tx, shutdown_rx) = broadcast::channel(1);

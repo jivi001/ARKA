@@ -168,7 +168,7 @@ The ARKA Frontend is implemented under `frontend/` as a high-density, Apple HIG-
 - **Visual Design System:** Native system font stack (`-apple-system`, `SF Pro`), dark canvas (`#1C1C1E`) and light canvas (`#F5F5F7`), Apple Blue accent (`#0071E3` light / `#2997FF` dark), 18px squircles (`--radius-card`), and tabular numerals (`tnum`).
 - **Active Assessment Mission Card:** Distinct execution lifecycle state (`ACTIVE`, `PAUSED`, `TRANSITIONING`, `TERMINATED`) orthogonal to scope verification health (`VERIFIED_CURRENT`, `STALE_VERIFICATION`, `INVALID_SCOPE`).
 - **Scope Invariant Display:** Explicit asymmetric 3-column metric layout separating **Authorized (In-Scope)**, **Discovered (Inert)**, and **Excluded** targets with permanent invariant banner: $\mathbf{DISCOVERED \neq AUTHORIZED}$.
-- **Fail-Closed API Client:** Read-only `GET` queries fall back to development fixtures; sensitive mutations (`POST`, `PUT`, `DELETE`) fail closed when the Security Kernel is offline.
+- **Fail-Closed API Client:** Operational requests require an authenticated `arka-apid` backend. Explicit demo mode may load read-only fixtures; operational reads and all mutations fail closed when the Security Kernel is unavailable.
 - **Verification:** 25 automated unit tests executed with Node's native test runner (`node --experimental-strip-types --test`).
 
 ### Multi-Agent Intelligence Plane (`arka/`)

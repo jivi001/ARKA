@@ -56,6 +56,8 @@ async fn start_test_kernel(config_modifier: impl FnOnce(&mut KernelServerConfig)
         enforce_peer_auth: false,
         allowed_uid: None,
         enforce_token_auth: false, // Default false for unauthenticated test helper
+        allow_insecure_test_mode: true,
+        allow_simulated_execution: true,
     };
     config_modifier(&mut config);
 
